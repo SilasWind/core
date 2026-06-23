@@ -98,6 +98,9 @@ import kotlin.math.pow
 
 private val TAG = "JvmMediaPlayerHandler"
 
+private const val PREFETCH_LOOKAHEAD = 5
+private const val PREFETCH_STAGGER_MS = 500L
+
 class JvmMediaPlayerHandlerImpl(
     private val dataStoreManager: DataStoreManager,
     private val songRepository: SongRepository,
@@ -234,6 +237,8 @@ class JvmMediaPlayerHandlerImpl(
     private var jobWatchtime: Job? = null
 
     private var getDataOfNowPlayingTrackStateJob: Job? = null
+
+    private var prefetchJobs: List<Job> = emptyList()
 
     private val json =
         Json {
@@ -2346,7 +2351,27 @@ class JvmMediaPlayerHandlerImpl(
         if (player.currentMediaItemIndex == 0) {
             resetCrossfade()
         }
+        prefetchUpcomingTracks()
         mayBeSaveRecentSong()
+    }
+
+    private fun prefetchUpcomingTracks() {
+        prefetchJobs.forEach { it.cancel() }
+        val currentIndex = player.currentMediaItemIndex
+        val tracks = queueData.value.data.listTracks
+        prefetchJobs = tracks
+            .drop(currentIndex + 1)
+            .take(PREFETCH_LOOKAHEAD)
+            .mapIndexed { i, track ->
+                backgroundScope.launch {
+                    delay(i.toLong() * PREFETCH_STAGGER_MS)
+                    if (!isActive) return@launch
+                    streamRepository
+                        .getStream(dataStoreManager, track.videoId, isDownloading = false, isVideo = false)
+                        .lastOrNull()
+                    Logger.d(TAG, "Prefetched stream URL for: ${track.title} (${track.videoId})")
+                }
+            }
     }
 
     private fun mayBeTrackingListeningLocal(

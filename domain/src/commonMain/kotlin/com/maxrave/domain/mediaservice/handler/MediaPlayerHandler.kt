@@ -266,7 +266,18 @@ data class QueueData(
         val playlistName: String? = null,
         val playlistType: PlaylistType? = null,
         val continuation: String? = null,
-    )
+        val trackPriorities: List<QueueTrackPriority> = List(listTracks.size) { QueueTrackPriority.AUTO },
+    ) {
+        fun normalizedTrackPriorities(): List<QueueTrackPriority> =
+            when {
+                trackPriorities.size == listTracks.size -> trackPriorities
+                trackPriorities.isEmpty() -> List(listTracks.size) { QueueTrackPriority.AUTO }
+                trackPriorities.size < listTracks.size -> {
+                    trackPriorities + List(listTracks.size - trackPriorities.size) { QueueTrackPriority.AUTO }
+                }
+                else -> trackPriorities.take(listTracks.size)
+            }
+    }
 
     enum class StateSource {
         STATE_CREATED,
@@ -275,13 +286,50 @@ data class QueueData(
         STATE_ERROR,
     }
 
-    fun addTrackList(tracks: Collection<Track>): QueueData {
+    fun normalized(): QueueData =
+        this.copy(
+            data =
+                this.data.copy(
+                    trackPriorities = this.data.normalizedTrackPriorities(),
+                ),
+        )
+
+    fun addTrackList(
+        tracks: Collection<Track>,
+        priority: QueueTrackPriority = QueueTrackPriority.AUTO,
+    ): QueueData {
+        val appendedTracks = tracks.toList()
+        if (appendedTracks.isEmpty()) return normalized()
         val temp = this.data.listTracks.toMutableList()
-        temp.addAll(tracks)
+        temp.addAll(appendedTracks)
+        val priorities = this.data.normalizedTrackPriorities().toMutableList()
+        priorities.addAll(List(appendedTracks.size) { priority })
         return this.copy(
             data =
                 this.data.copy(
                     listTracks = temp,
+                    trackPriorities = priorities,
+                ),
+        )
+    }
+
+    fun addTrackListToIndex(
+        tracks: Collection<Track>,
+        index: Int,
+        priority: QueueTrackPriority,
+    ): QueueData {
+        val appendedTracks = tracks.toList()
+        if (appendedTracks.isEmpty()) return normalized()
+        val boundedIndex = index.coerceIn(0, this.data.listTracks.size)
+        val temp = this.data.listTracks.toMutableList()
+        temp.addAll(boundedIndex, appendedTracks)
+        val priorities = this.data.normalizedTrackPriorities().toMutableList()
+        priorities.addAll(boundedIndex, List(appendedTracks.size) { priority })
+        return this.copy(
+            data =
+                this.data.copy(
+                    listTracks = temp,
+                    trackPriorities = priorities,
                 ),
         )
     }
@@ -289,13 +337,18 @@ data class QueueData(
     fun addToIndex(
         track: Track,
         index: Int,
+        priority: QueueTrackPriority = QueueTrackPriority.AUTO,
     ): QueueData {
+        val boundedIndex = index.coerceIn(0, this.data.listTracks.size)
         val temp = this.data.listTracks.toMutableList()
-        temp.add(index, track)
+        temp.add(boundedIndex, track)
+        val priorities = this.data.normalizedTrackPriorities().toMutableList()
+        priorities.add(boundedIndex, priority)
         return this.copy(
             data =
                 this.data.copy(
                     listTracks = temp,
+                    trackPriorities = priorities,
                 ),
         )
     }
@@ -303,11 +356,16 @@ data class QueueData(
     fun removeFirstTrackForPlaylistAndAlbum(): QueueData {
         val temp = this.data.listTracks.toMutableList()
         temp.removeAt(0)
+        val priorities = this.data.normalizedTrackPriorities().toMutableList()
+        if (priorities.isNotEmpty()) {
+            priorities.removeAt(0)
+        }
         return this.copy(
             data =
                 this.data.copy(
                     listTracks = temp,
                     firstPlayedTrack = null,
+                    trackPriorities = priorities,
                 ),
         )
     }
@@ -315,12 +373,24 @@ data class QueueData(
     fun removeTrackWithIndex(index: Int): QueueData {
         val temp = this.data.listTracks.toMutableList()
         temp.removeAt(index)
+        val priorities = this.data.normalizedTrackPriorities().toMutableList()
+        priorities.removeAt(index)
         return this.copy(
             data =
                 this.data.copy(
                     listTracks = temp,
+                    trackPriorities = priorities,
                 ),
         )
+    }
+
+    fun manualAddInsertIndex(currentIndex: Int): Int {
+        val priorities = this.data.normalizedTrackPriorities()
+        var insertIndex = (currentIndex + 1).coerceIn(0, this.data.listTracks.size)
+        while (insertIndex < priorities.size && priorities[insertIndex] != QueueTrackPriority.AUTO) {
+            insertIndex++
+        }
+        return insertIndex
     }
 
     fun setContinuation(continuation: String): QueueData =
@@ -336,6 +406,12 @@ data class QueueData(
     fun isRadio(): Boolean = this.data.playlistType == PlaylistType.RADIO
 
     fun isPlaylist(): Boolean = this.data.playlistType == PlaylistType.PLAYLIST
+}
+
+enum class QueueTrackPriority {
+    AUTO,
+    PLAY_NEXT,
+    MANUAL,
 }
 
 enum class PlaylistType {

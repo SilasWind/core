@@ -44,6 +44,7 @@ import com.maxrave.domain.mediaservice.handler.NowPlayingTrackState
 import com.maxrave.domain.mediaservice.handler.PlayerEvent
 import com.maxrave.domain.mediaservice.handler.PlaylistType
 import com.maxrave.domain.mediaservice.handler.QueueData
+import com.maxrave.domain.mediaservice.handler.QueueTrackPriority
 import com.maxrave.domain.mediaservice.handler.RepeatState
 import com.maxrave.domain.mediaservice.handler.SimpleMediaState
 import com.maxrave.domain.mediaservice.handler.SleepTimerState
@@ -982,17 +983,8 @@ class JvmMediaPlayerHandlerImpl(
 
     override fun removeMediaItem(position: Int) {
         player.removeMediaItem(position)
-        val temp =
-            _queueData.value.data.listTracks
-                .toMutableList()
-        temp.removeAt(position)
         _queueData.update {
-            it.copy(
-                data =
-                    it.data.copy(
-                        listTracks = temp,
-                    ),
-            )
+            it.removeTrackWithIndex(position)
         }
         _currentSongIndex.value = player.currentMediaItemIndex
     }
@@ -1398,7 +1390,7 @@ class JvmMediaPlayerHandlerImpl(
     override fun setQueueData(queueData: QueueData.Data) {
         _queueData.update {
             it.copy(
-                data = queueData,
+                data = queueData.copy(trackPriorities = queueData.normalizedTrackPriorities()),
             )
         }
         Logger.w(TAG, "setQueueData: $queueData")
@@ -1409,12 +1401,16 @@ class JvmMediaPlayerHandlerImpl(
     override suspend fun moveItemUp(position: Int) {
         moveMediaItem(position, position - 1)
         queueData.value.data.listTracks.toMutableList().let { list ->
+            val priorities = queueData.value.data.normalizedTrackPriorities().toMutableList()
             val temp = list[position]
             list[position] = list[position - 1]
             list[position - 1] = temp
+            val priority = priorities[position]
+            priorities[position] = priorities[position - 1]
+            priorities[position - 1] = priority
             _queueData.update {
                 it.copy(
-                    data = it.data.copy(listTracks = list),
+                    data = it.data.copy(listTracks = list, trackPriorities = priorities),
                 )
             }
         }
@@ -1424,12 +1420,16 @@ class JvmMediaPlayerHandlerImpl(
     override suspend fun moveItemDown(position: Int) {
         moveMediaItem(position, position + 1)
         queueData.value.data.listTracks.toMutableList().let { list ->
+            val priorities = queueData.value.data.normalizedTrackPriorities().toMutableList()
             val temp = list[position]
             list[position] = list[position + 1]
             list[position + 1] = temp
+            val priority = priorities[position]
+            priorities[position] = priorities[position + 1]
+            priorities[position + 1] = priority
             _queueData.update {
                 it.copy(
-                    data = it.data.copy(listTracks = list),
+                    data = it.data.copy(listTracks = list, trackPriorities = priorities),
                 )
             }
         }
@@ -1478,6 +1478,12 @@ class JvmMediaPlayerHandlerImpl(
                 queueState = QueueData.StateSource.STATE_INITIALIZING,
             )
         }
+        val insertionIndex =
+            if (isAddToQueue) {
+                queueData.value.manualAddInsertIndex(player.currentMediaItemIndex)
+            } else {
+                -1
+            }
         val catalogMetadata: ArrayList<Track> = arrayListOf()
         for (i in 0 until listTrack.size) {
             val track = listTrack[i]
@@ -1506,7 +1512,42 @@ class JvmMediaPlayerHandlerImpl(
                     .getSongInfo(track.videoId)
                     .lastOrNull()
                     .let { songInfo ->
+                        val targetIndex = if (isAddToQueue) insertionIndex + catalogMetadata.size else null
                         if (songInfo != null) {
+                            if (targetIndex != null) {
+                                addMediaItemNotSet(
+                                    GenericMediaItem(
+                                        mediaId = track.videoId,
+                                        uri = track.videoId,
+                                        metadata =
+                                            GenericMediaMetadata(
+                                                title = track.title,
+                                                artist = songInfo.author ?: "",
+                                                albumTitle = track.album?.name,
+                                                artworkUri = thumbUrl,
+                                                description = if (isSong) MERGING_DATA_TYPE.SONG else MERGING_DATA_TYPE.VIDEO,
+                                            ),
+                                        customCacheKey = track.videoId,
+                                    ),
+                                    targetIndex,
+                                )
+                            } else {
+                                addMediaItemNotSet(
+                                    GenericMediaItem(
+                                        mediaId = track.videoId,
+                                        uri = track.videoId,
+                                        metadata =
+                                            GenericMediaMetadata(
+                                                title = track.title,
+                                                artist = songInfo.author ?: "",
+                                                albumTitle = track.album?.name,
+                                                artworkUri = thumbUrl,
+                                                description = if (isSong) MERGING_DATA_TYPE.SONG else MERGING_DATA_TYPE.VIDEO,
+                                            ),
+                                        customCacheKey = track.videoId,
+                                    ),
+                                )
+                            }
                             catalogMetadata.add(
                                 track.copy(
                                     artists =
@@ -1516,21 +1557,6 @@ class JvmMediaPlayerHandlerImpl(
                                                 songInfo.author ?: "",
                                             ),
                                         ),
-                                ),
-                            )
-                            addMediaItemNotSet(
-                                GenericMediaItem(
-                                    mediaId = track.videoId,
-                                    uri = track.videoId,
-                                    metadata =
-                                        GenericMediaMetadata(
-                                            title = track.title,
-                                            artist = songInfo.author ?: "",
-                                            albumTitle = track.album?.name,
-                                            artworkUri = thumbUrl,
-                                            description = if (isSong) MERGING_DATA_TYPE.SONG else MERGING_DATA_TYPE.VIDEO,
-                                        ),
-                                    customCacheKey = track.videoId,
                                 ),
                             )
                         } else {
@@ -1548,7 +1574,11 @@ class JvmMediaPlayerHandlerImpl(
                                         ),
                                     customCacheKey = track.videoId,
                                 )
-                            addMediaItemNotSet(mediaItem)
+                            if (targetIndex != null) {
+                                addMediaItemNotSet(mediaItem, targetIndex)
+                            } else {
+                                addMediaItemNotSet(mediaItem)
+                            }
                             catalogMetadata.add(
                                 track.copy(
                                     artists = listOf(Artist("", "Various Artists")),
@@ -1557,7 +1587,7 @@ class JvmMediaPlayerHandlerImpl(
                         }
                     }
             } else {
-                addMediaItemNotSet(
+                val mediaItem =
                     GenericMediaItem(
                         mediaId = track.videoId,
                         uri = track.videoId,
@@ -1570,8 +1600,12 @@ class JvmMediaPlayerHandlerImpl(
                                 description = if (isSong) MERGING_DATA_TYPE.SONG else MERGING_DATA_TYPE.VIDEO,
                             ),
                         customCacheKey = track.videoId,
-                    ),
-                )
+                    )
+                if (isAddToQueue) {
+                    addMediaItemNotSet(mediaItem, insertionIndex + catalogMetadata.size)
+                } else {
+                    addMediaItemNotSet(mediaItem)
+                }
                 catalogMetadata.add(track)
             }
             Logger.d(
@@ -1584,10 +1618,15 @@ class JvmMediaPlayerHandlerImpl(
             player.playWhenReady = false
         }
         _queueData.update {
-            it
-                .copy(
+            val updatedQueue =
+                it.copy(
                     queueState = QueueData.StateSource.STATE_INITIALIZED,
-                ).addTrackList(catalogMetadata)
+                )
+            if (isAddToQueue) {
+                updatedQueue.addTrackListToIndex(catalogMetadata, insertionIndex, QueueTrackPriority.MANUAL)
+            } else {
+                updatedQueue.addTrackList(catalogMetadata)
+            }
         }
         reorderShuffledQueue(player.getCurrentMediaTimeLine())
     }
@@ -1835,9 +1874,7 @@ class JvmMediaPlayerHandlerImpl(
                 queueState = QueueData.StateSource.STATE_INITIALIZING,
             )
         }
-        val catalogMetadata: ArrayList<Track> =
-            queueData.value.data.listTracks
-                .toCollection(arrayListOf())
+        val insertIndex = (player.currentMediaItemIndex + 1).coerceIn(0, queueData.value.data.listTracks.size)
         var thumbUrl =
             track.thumbnails?.lastOrNull()?.url
                 ?: "http://i.ytimg.com/vi/${track.videoId}/maxresdefault.jpg"
@@ -1858,12 +1895,26 @@ class JvmMediaPlayerHandlerImpl(
                             .contains("maxresdefault") &&
                         !thumbUrl.contains("sddefault")
                 )
-        if ((player.currentMediaItemIndex + 1 in 0..queueData.value.data.listTracks.size)) {
-            if (track.artists.isNullOrEmpty()) {
-                songRepository.getSongInfo(track.videoId).cancellable().lastOrNull().let { songInfo ->
-                    if (songInfo != null) {
-                        catalogMetadata.add(
-                            player.currentMediaItemIndex + 1,
+            val queueTrack =
+                if (track.artists.isNullOrEmpty()) {
+                    songRepository.getSongInfo(track.videoId).cancellable().lastOrNull().let { songInfo ->
+                        if (songInfo != null) {
+                            addMediaItemNotSet(
+                                GenericMediaItem(
+                                    mediaId = track.videoId,
+                                    uri = track.videoId,
+                                    metadata =
+                                        GenericMediaMetadata(
+                                            title = track.title,
+                                            artist = songInfo.author ?: "",
+                                            albumTitle = track.album?.name,
+                                            artworkUri = thumbUrl,
+                                            description = if (isSong) MERGING_DATA_TYPE.SONG else MERGING_DATA_TYPE.VIDEO,
+                                        ),
+                                    customCacheKey = track.videoId,
+                                ),
+                                insertIndex,
+                            )
                             track.copy(
                                 artists =
                                     listOf(
@@ -1872,87 +1923,63 @@ class JvmMediaPlayerHandlerImpl(
                                             songInfo.author ?: "",
                                         ),
                                     ),
-                            ),
-                        )
-                        addMediaItemNotSet(
-                            GenericMediaItem(
-                                mediaId = track.videoId,
-                                uri = track.videoId,
-                                metadata =
-                                    GenericMediaMetadata(
-                                        title = track.title,
-                                        artist = songInfo.author ?: "",
-                                        albumTitle = track.album?.name,
-                                        artworkUri = thumbUrl,
-                                        description = if (isSong) MERGING_DATA_TYPE.SONG else MERGING_DATA_TYPE.VIDEO,
-                                    ),
-                                customCacheKey = track.videoId,
-                            ),
-                            player.currentMediaItemIndex + 1,
-                        )
-                    } else {
-                        val mediaItem =
-                            GenericMediaItem(
-                                mediaId = track.videoId,
-                                uri = track.videoId,
-                                metadata =
-                                    GenericMediaMetadata(
-                                        title = track.title,
-                                        artist = "Various Artists",
-                                        albumTitle = track.album?.name,
-                                        artworkUri = thumbUrl,
-                                        description = if (isSong) MERGING_DATA_TYPE.SONG else MERGING_DATA_TYPE.VIDEO,
-                                    ),
-                                customCacheKey = track.videoId,
                             )
-                        addMediaItemNotSet(mediaItem, player.currentMediaItemIndex + 1)
-                        catalogMetadata.add(
-                            player.currentMediaItemIndex + 1,
+                        } else {
+                            addMediaItemNotSet(
+                                GenericMediaItem(
+                                    mediaId = track.videoId,
+                                    uri = track.videoId,
+                                    metadata =
+                                        GenericMediaMetadata(
+                                            title = track.title,
+                                            artist = "Various Artists",
+                                            albumTitle = track.album?.name,
+                                            artworkUri = thumbUrl,
+                                            description = if (isSong) MERGING_DATA_TYPE.SONG else MERGING_DATA_TYPE.VIDEO,
+                                        ),
+                                    customCacheKey = track.videoId,
+                                ),
+                                insertIndex,
+                            )
                             track.copy(
                                 artists = listOf(Artist("", "Various Artists")),
-                            ),
-                        )
+                            )
+                        }
                     }
+                } else {
+                    addMediaItemNotSet(
+                        GenericMediaItem(
+                            mediaId = track.videoId,
+                            uri = track.videoId,
+                            metadata =
+                                GenericMediaMetadata(
+                                    title = track.title,
+                                    artist = artistName,
+                                    albumTitle = track.album?.name,
+                                    artworkUri = thumbUrl,
+                                    description = if (isSong) MERGING_DATA_TYPE.SONG else MERGING_DATA_TYPE.VIDEO,
+                                ),
+                            customCacheKey = track.videoId,
+                        ),
+                        insertIndex,
+                    )
+                    track
                 }
-            } else {
-                addMediaItemNotSet(
-                    GenericMediaItem(
-                        mediaId = track.videoId,
-                        uri = track.videoId,
-                        metadata =
-                            GenericMediaMetadata(
-                                title = track.title,
-                                artist = artistName,
-                                albumTitle = track.album?.name,
-                                artworkUri = thumbUrl,
-                                description = if (isSong) MERGING_DATA_TYPE.SONG else MERGING_DATA_TYPE.VIDEO,
-                            ),
-                        customCacheKey = track.videoId,
-                    ),
-                    player.currentMediaItemIndex + 1,
-                )
-                catalogMetadata.add(player.currentMediaItemIndex + 1, track)
-            }
-            Logger.d(
-                "MusicSource",
-                "updateCatalog: ${track.title}, ${catalogMetadata.size}",
-            )
-            Logger.d("MusicSource", "updateCatalog: ${track.title}")
+            Logger.d("MusicSource", "updateCatalog: ${queueTrack.title}")
             _queueData.update {
                 it
                     .copy(
                         queueState = QueueData.StateSource.STATE_INITIALIZED,
-                    ).addTrackList(catalogMetadata)
+                    ).addToIndex(queueTrack, insertIndex, QueueTrackPriority.PLAY_NEXT)
             }
             reorderShuffledQueue(player.getCurrentMediaTimeLine())
         }
-    }
 
-    override suspend fun <T> loadMediaItem(
-        anyTrack: T,
-        type: String,
-        index: Int?,
-    ) {
+        override suspend fun <T> loadMediaItem(
+            anyTrack: T,
+            type: String,
+            index: Int?,
+        ) {
         val track =
             when (anyTrack) {
                 is Track -> anyTrack
@@ -2469,19 +2496,28 @@ class JvmMediaPlayerHandlerImpl(
 
     private fun reorderShuffledQueue(list: List<GenericMediaItem>) {
         val listTrack = queueData.value.data.listTracks
+        val queueEntries =
+            listTrack
+                .zip(queueData.value.data.normalizedTrackPriorities())
+                .toMutableList()
         Logger.d(TAG, "Reordering shuffled queue: SIZE ${list.size}, TITLE ${list.map { it.mediaId }}")
-        list
-            .mapNotNull {
-                listTrack.firstOrNull { track -> track.videoId == it.mediaId }
-            }.let { sorted ->
-                Logger.d(TAG, "Reordered shuffled queue: SIZE ${sorted.size}, TITLE ${sorted.map { it.title }}")
+        list.mapNotNull { mediaItem ->
+            val entryIndex = queueEntries.indexOfFirst { (track, _) -> track.videoId == mediaItem.mediaId }
+            if (entryIndex == -1) {
+                null
+            } else {
+                queueEntries.removeAt(entryIndex)
+            }
+        }.let { sorted ->
+                Logger.d(TAG, "Reordered shuffled queue: SIZE ${sorted.size}, TITLE ${sorted.map { it.first.title }}")
                 Logger.d(TAG, "Original queue: SIZE ${listTrack.size}, TITLE ${listTrack.map { it.title }}")
                 if (sorted.size != listTrack.size) return
                 _queueData.update {
                     it.copy(
                         data =
                             it.data.copy(
-                                listTracks = sorted,
+                                listTracks = sorted.map { entry -> entry.first },
+                                trackPriorities = sorted.map { entry -> entry.second },
                             ),
                     )
                 }

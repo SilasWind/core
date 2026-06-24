@@ -40,8 +40,8 @@ import coil3.request.crossfade
 import com.maxrave.domain.data.model.metadata.Lyrics
 import com.maxrave.domain.data.model.streams.TimeLine
 import com.maxrave.domain.mediaservice.handler.MediaPlayerHandler
-import com.simpmusic.media_jvm.VlcPlayerAdapter
-import com.simpmusic.media_jvm.VlcVideoSurfacePanel
+import com.windmusic.media_jvm.VlcPlayerAdapter
+import com.windmusic.media_jvm.VlcVideoSurfacePanel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.swing.Swing

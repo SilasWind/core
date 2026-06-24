@@ -597,12 +597,12 @@ class Ytmusic {
         }
 
     suspend fun checkForGithubReleaseUpdate() =
-        httpClient.get("https://api.github.com/repos/maxrave-dev/SimpMusic/releases/latest") {
+        httpClient.get("https://api.github.com/repos/maxrave-dev/WindMusic/releases/latest") {
             contentType(ContentType.Application.Json)
         }
 
     suspend fun checkForFdroidUpdate() =
-        httpClient.get("https://f-droid.org/api/v1/packages/com.maxrave.simpmusic") {
+        httpClient.get("https://f-droid.org/api/v1/packages/com.maxrave.windmusic") {
             contentType(ContentType.Application.Json)
         }
 
@@ -1216,9 +1216,9 @@ class Ytmusic {
 
         // Remote config (TIDAL credentials) hosted on GitHub raw, fetched on each app launch.
         // Credentials are NOT hard-coded in source — they live only in this remote file,
-        // kept in a separate repo (simpmusic-files) so the main repo stays credential-free.
+        // kept in a separate repo (windmusic-files) so the main repo stays credential-free.
         const val TIDAL_REMOTE_CONFIG_URL =
-            "https://raw.githubusercontent.com/maxrave-dev/simpmusic-files/refs/heads/main/remote-config.json"
+            "https://raw.githubusercontent.com/maxrave-dev/windmusic-files/refs/heads/main/remote-config.json"
     }
 }
 

@@ -1,4 +1,4 @@
-package com.simpmusic.media_jvm
+package com.windmusic.media_jvm
 
 import com.maxrave.logger.Logger
 import uk.co.caprica.vlcj.binding.lib.LibC

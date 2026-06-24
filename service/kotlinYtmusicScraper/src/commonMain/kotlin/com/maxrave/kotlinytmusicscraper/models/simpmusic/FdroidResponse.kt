@@ -1,4 +1,4 @@
-package com.maxrave.kotlinytmusicscraper.models.simpmusic
+package com.maxrave.kotlinytmusicscraper.models.windmusic
 
 import kotlinx.serialization.Serializable
 

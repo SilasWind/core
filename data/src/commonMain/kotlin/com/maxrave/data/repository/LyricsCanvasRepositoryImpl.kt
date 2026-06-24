@@ -464,7 +464,7 @@ internal class LyricsCanvasRepositoryImpl(
             }
         }.flowOn(Dispatchers.IO)
 
-    // SimpMusic Lyrics
+    // WindMusic Lyrics
     private val simpMusicLyricsTag = "SimpMusicLyricsRepository"
 
     override fun getSimpMusicLyrics(videoId: String): Flow<Resource<Lyrics>> =

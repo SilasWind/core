@@ -51,7 +51,7 @@ private const val TAG = "CrossfadeExoPlayerAdapter"
 /**
  * ExoPlayer implementation of [MediaPlayerInterface] with crossfade support.
  *
- * Architecture mirrors [com.simpmusic.media_jvm.GstreamerPlayerAdapter]:
+ * Architecture mirrors [com.windmusic.media_jvm.GstreamerPlayerAdapter]:
  * - Internal playlist management (not ExoPlayer's playlist)
  * - Multi-player instance model: each track gets its own ExoPlayer
  * - Precaching system for smooth transitions

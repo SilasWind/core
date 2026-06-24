@@ -1,6 +1,6 @@
 package com.maxrave.data.di.loader
 
-import com.simpmusic.media_jvm.di.loadVlcModule
+import com.windmusic.media_jvm.di.loadVlcModule
 
 actual fun loadMediaService() {
     loadVlcModule()

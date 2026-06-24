@@ -1,4 +1,4 @@
-package com.simpmusic.media_jvm.download
+package com.windmusic.media_jvm.download
 
 import com.maxrave.common.MERGING_DATA_TYPE
 import com.maxrave.domain.data.entities.DownloadState
@@ -103,4 +103,4 @@ internal class DownloadUtils(
     }
 }
 
-fun getDownloadPath(): String = System.getProperty("user.home") + File.separator + ".simpmusic" + File.separator + "downloads"
+fun getDownloadPath(): String = System.getProperty("user.home") + File.separator + ".windmusic" + File.separator + "downloads"

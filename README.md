@@ -1,2 +1,2 @@
 # core
-SimpMusic app's core modules
+WindMusic app's core modules

@@ -1,4 +1,4 @@
-package com.simpmusic.media_jvm
+package com.windmusic.media_jvm
 
 import com.maxrave.common.MERGING_DATA_TYPE
 import com.maxrave.domain.data.player.GenericMediaItem
@@ -11,7 +11,7 @@ import com.maxrave.domain.mediaservice.player.MediaPlayerInterface
 import com.maxrave.domain.mediaservice.player.MediaPlayerListener
 import com.maxrave.domain.repository.StreamRepository
 import com.maxrave.logger.Logger
-import com.simpmusic.media_jvm.download.getDownloadPath
+import com.windmusic.media_jvm.download.getDownloadPath
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers

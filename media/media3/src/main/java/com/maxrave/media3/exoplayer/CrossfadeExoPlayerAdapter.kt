@@ -1262,6 +1262,7 @@ internal class CrossfadeExoPlayerAdapter(
                     }
 
                     // Auto-play if requested
+                    internalPlayWhenReady = shouldPlay
                     if (shouldPlay) {
                         player.play()
                         transitionToState(InternalState.PLAYING)
@@ -1345,7 +1346,7 @@ internal class CrossfadeExoPlayerAdapter(
                 }
 
                 override fun onIsPlayingChanged(isPlaying: Boolean) {
-                    if (player != currentPlayer) {
+                    if (!isRelevantPlayer(player)) {
                         Logger.d(TAG, "Ignoring onPlaybackStateChanged from non-current player")
                         return
                     }
@@ -1365,7 +1366,7 @@ internal class CrossfadeExoPlayerAdapter(
                 }
 
                 override fun onPlayerError(error: PlaybackException) {
-                    if (player != currentPlayer) {
+                    if (!isRelevantPlayer(player)) {
                         Logger.d(TAG, "Ignoring onPlayerError from non-current player")
                         return
                     }
@@ -1421,7 +1422,7 @@ internal class CrossfadeExoPlayerAdapter(
                     // to play. Ignore buffering events while paused to avoid showing
                     // a loading spinner when the user has explicitly paused.
                     val isPlaybackStalled = isLoading && player.playbackState == Player.STATE_BUFFERING && player.playWhenReady
-                    val isCurrentPlayer = player == currentPlayer
+                    val isCurrentPlayer = isRelevantPlayer(player)
                     Logger.d(TAG, "onIsLoadingChanged: isLoading=$isLoading, isPlaybackStalled=$isPlaybackStalled, isCurrentPlayer=$isCurrentPlayer")
                     if (cachedIsLoading != isPlaybackStalled && isCurrentPlayer) {
                         cachedIsLoading = isPlaybackStalled
@@ -1430,7 +1431,7 @@ internal class CrossfadeExoPlayerAdapter(
                 }
 
                 override fun onTracksChanged(tracks: Tracks) {
-                    if (player != currentPlayer) {
+                    if (!isRelevantPlayer(player)) {
                         Logger.d(TAG, "Ignoring onPlaybackStateChanged from non-current player")
                         return
                     }
@@ -1479,6 +1480,9 @@ internal class CrossfadeExoPlayerAdapter(
         }
         activePlayerListener = null
     }
+
+    private fun isRelevantPlayer(player: ExoPlayer): Boolean =
+        player == currentPlayer || (isCrossfading && player == secondaryPlayer)
 
     // ========== Internal: Player Cleanup ==========
 
@@ -1596,8 +1600,9 @@ internal class CrossfadeExoPlayerAdapter(
                 forwardingPlayer.swapDelegate(nextPlayer)
 
                 // 2. Now play - MediaSession's listener is attached and receives state change events
-                nextPlayer.play()
-
+                    internalPlayWhenReady = true
+                    nextPlayer.play()
+                    transitionToState(InternalState.PLAYING)
                 forwardingPlayer.suppressPlaybackEnded = false
 
                 // 3. Force MediaSession to update notification metadata

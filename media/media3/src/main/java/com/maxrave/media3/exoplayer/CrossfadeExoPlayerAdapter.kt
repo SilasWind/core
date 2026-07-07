@@ -352,7 +352,6 @@ internal class CrossfadeExoPlayerAdapter(
                 InternalState.READY, InternalState.ENDED, InternalState.PAUSED -> {
                     currentPlayer?.let { player ->
                         player.play()
-                        transitionToState(InternalState.PLAYING)
                         internalPlayWhenReady = true
                     } ?: Logger.w(TAG, "Play called but currentPlayer is null")
                 }
@@ -1261,15 +1260,15 @@ internal class CrossfadeExoPlayerAdapter(
                         cachedPosition = startPositionMs
                     }
 
-                    // Auto-play if requested
+                    // Auto-play if requested, but don't mark PLAYING until ExoPlayer
+                    // confirms it via onIsPlayingChanged(true).
                     internalPlayWhenReady = shouldPlay
                     if (shouldPlay) {
                         player.play()
-                        transitionToState(InternalState.PLAYING)
                     } else {
                         player.pause()
-                        transitionToState(InternalState.READY)
                     }
+                    transitionToState(InternalState.READY)
 
                     forwardingPlayer.suppressPlaybackEnded = false
 
